@@ -109,7 +109,8 @@ app.post('/api/start', async (req, res) => {
     objective,
     model,
     maxIterations: Math.min(Math.max(iterations, 1), MAX_ITER),
-    apiKey: process.env.TASKPILOT_OLLAMA_TOKEN || "ollama",
+    // Prefer a hosted Ollama API key; the legacy token remains for the local proxy.
+    apiKey: process.env.OLLAMA_API_KEY || process.env.TASKPILOT_OLLAMA_TOKEN || "ollama",
     emit: (event, data) => publish(run, event, data),
   });
   runs.set(runId, run);

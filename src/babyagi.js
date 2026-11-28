@@ -34,12 +34,13 @@ export class BabyAGI {
 
   stop() { this.stopped = true; }
 
-  async #ask(system, user, { json = false } = {}) {
+  async #ask(system, user) {
     const res = await this.client.chat.completions.create({
       model: this.model,
       temperature: 0.4,
-      ...(json ? { response_format: { type: 'json_object' } } : {}),
       messages: [
+        // Ollama Cloud currently doesn't support structured-output response_format.
+        // JSON callers already ask for a strict JSON shape in their system prompt.
         { role: 'system', content: system },
         { role: 'user', content: user },
       ],
@@ -65,10 +66,9 @@ Incomplete tasks: ${JSON.stringify(this.tasks.map((t) => t.name))}
 All completed tasks: ${JSON.stringify(this.results.map((r) => r.name))}
 
 Create at most 4 NEW tasks that move the objective forward. Do not repeat completed or incomplete tasks. Return {"tasks": []} if the objective is met.`,
-      { json: true }
     );
     try {
-      const list = JSON.parse(raw).tasks;
+      const list = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')).tasks;
       return Array.isArray(list) ? list.filter((t) => typeof t === 'string' && t.trim()) : [];
     } catch { return []; }
   }
@@ -81,11 +81,10 @@ Create at most 4 NEW tasks that move the objective forward. Do not repeat comple
       `Objective: ${this.objective}
 Tasks: ${JSON.stringify(this.tasks)}
 
-Return every task id exactly once, most important and relevant to the objective first.`,
-      { json: true }
+Return every task id exactly once, most important and relevant to the objective first.`
     );
     try {
-      const order = JSON.parse(raw).order;
+      const order = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')).order;
       const byId = new Map(this.tasks.map((t) => [t.id, t]));
       const sorted = order.map((id) => byId.get(Number(id))).filter(Boolean);
       const missing = this.tasks.filter((t) => !sorted.includes(t));
