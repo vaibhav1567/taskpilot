@@ -16,6 +16,9 @@ const MAX_ACTIVE_RUNS = 3;
 
 
 const app = express();
+// Render terminates TLS at its proxy; trust it so req.secure is true and
+// session cookies receive the Secure attribute in production.
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '10kb' }));
 app.disable('x-powered-by');
 app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); res.set('Referrer-Policy', 'no-referrer'); res.set('Cache-Control', 'no-store'); next(); });

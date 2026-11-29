@@ -41,7 +41,10 @@ function getCookies(req) {
   return cookies;
 }
 function tokenHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
-function cookieOptions(req) { return `HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${req.secure ? '; Secure' : ''}`; }
+// Google OAuth returns to this app through a top-level cross-site GET. Lax
+// sends the session cookie on that navigation; Strict drops it and makes the
+// callback look like an expired authorization.
+function cookieOptions(req) { return `HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MS / 1000}${req.secure ? '; Secure' : ''}`; }
 function setSession(req, res, user) {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(tokenHash(token), { userId: user.id, expires: Date.now() + SESSION_MS });
@@ -110,7 +113,7 @@ export function mountAuth(app) {
   app.post('/api/auth/logout', (req, res) => {
     const token = getCookies(req)[COOKIE];
     if (token) sessions.delete(tokenHash(token));
-    res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${req.secure ? '; Secure' : ''}`);
+    res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${req.secure ? '; Secure' : ''}`);
     res.json({ ok: true });
   });
   setInterval(() => {
