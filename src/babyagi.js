@@ -58,7 +58,7 @@ export class BabyAGI {
   // Chain 1: task creation
   async createTasks(lastTask, lastResult) {
     const raw = await this.#ask(
-      'You are a task creation AI. Respond ONLY with JSON: {"tasks": [{"name": "task", "durationMinutes": 60}, ...]}. Estimate focused work time for each task as an integer from 30 to 180 minutes.',
+      'You are a task creation AI. Respond ONLY with JSON: {"tasks": [{"name": "task", "durationMinutes": 60}, ...]}. Create concise, calendar-friendly task titles directly relevant to the user objective. Estimate focused work time for each task as an integer from 30 to 180 minutes.',
       `Objective: ${this.objective}
 Last completed task: ${lastTask}
 Its result: ${lastResult.slice(0, 1500)}

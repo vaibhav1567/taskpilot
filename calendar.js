@@ -50,7 +50,7 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
  if(!connections[userId])throw new Error('Connect Google Calendar before starting an auto-scheduled mission.');
  validateCalendarSchedulePreferences(preferences);
  const {startDate,workdayStart,workdayEnd,timeZone}=preferences;
- const items=(Array.isArray(tasks)?tasks:[]).filter(t=>typeof t?.name==='string'&&!/^make a plan for:/i.test(t.name.trim())).map(t=>({name:t.name.trim(),durationMinutes:Math.min(180,Math.max(30,Math.round((Number(t.durationMinutes)||60)/15)*15))})).filter(t=>t.name).slice(0,30);
+ const items=(Array.isArray(tasks)?tasks:[]).filter(t=>typeof t?.name==='string'&&!/^make a plan for:/i.test(t.name.trim())).map(t=>({name:t.name.trim().slice(0,200),durationMinutes:Math.min(180,Math.max(30,Math.round((Number(t.durationMinutes)||60)/15)*15))})).filter(t=>t.name).slice(0,30);
  if(!items.length)return {created:[],skipped:true,message:'No actionable agent tasks were available to schedule.'};
  const firstWorkday=localDateTimeToEpoch(startDate,workdayStart,timeZone),rangeEnd=localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone),token=await accessToken(userId);const busy=await calendarEvents(token,Math.min(Date.now(),firstWorkday),rangeEnd);
  const intervals=busy.filter(e=>e.status!=='cancelled').map(e=>eventBounds(e,timeZone)).filter(e=>Number.isFinite(e.start)&&Number.isFinite(e.end)&&e.end>e.start).sort((a,b)=>a.start-b.start);
@@ -65,7 +65,7 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
    if(candidate+durationFor(task)<=dayEnd&&candidate>=Date.now()&&candidate<rangeEnd)placement={start:candidate,end:candidate+durationFor(task)};
   }
   if(!placement)throw new Error(`Could not find a free working-hour slot within 60 days for “${task.name}”.`);
-  let event;try{event=await createGoogleEvent(token,{summary:task.name,description:`Task from TaskPilot mission: ${missionTitle}`,start:{dateTime:new Date(placement.start).toISOString(),timeZone},end:{dateTime:new Date(placement.end).toISOString(),timeZone}});}catch(error){throw new Error(`Added ${created.length} task${created.length===1?'':'s'} before Google Calendar failed: ${error.message}`);}
+  let event;try{event=await createGoogleEvent(token,{summary:task.name,description:`Mission objective: ${missionTitle}\nTask: ${task.name}\nEstimated focused time: ${task.durationMinutes} minutes`,start:{dateTime:new Date(placement.start).toISOString(),timeZone},end:{dateTime:new Date(placement.end).toISOString(),timeZone}});}catch(error){throw new Error(`Added ${created.length} task${created.length===1?'':'s'} before Google Calendar failed: ${error.message}`);}
   created.push({...event,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
  }
  return {created,skipped:false};

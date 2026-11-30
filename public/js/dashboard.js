@@ -1,11 +1,12 @@
 const personal = { tasks: [], missions: [], busy: new Set(), selectedId: null };
 function calendarTaskDetails(task) {
   if (!task.scheduledStart || !task.scheduledEnd) return `${task.mode === 'manual' ? 'Manual update' : 'Managed by integration'}${task.durationMinutes ? ` · ${task.durationMinutes} min estimate` : ''}`;
-  const start = new Date(task.scheduledStart).toLocaleString();
+  const start = new Date(task.scheduledStart).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   const end = new Date(task.scheduledEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const minutes = Number(task.durationMinutes) || Math.round((Date.parse(task.scheduledEnd) - Date.parse(task.scheduledStart)) / 60000);
   let link = '';
   try { const url = new URL(task.calendarEventLink); if (url.protocol === 'https:' && ['calendar.google.com', 'www.google.com'].includes(url.hostname)) link = `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Open event</a>`; } catch {}
-  return `Calendar · ${esc(start)}–${esc(end)}${link ? ` · ${link}` : ''}`;
+  return `Starts ${esc(start)} · estimated ${minutes} min to complete · ends ${esc(end)}${link ? ` · ${link}` : ''}`;
 }
 async function loadPersonalTasks() {
   try {

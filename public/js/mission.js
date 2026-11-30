@@ -5,7 +5,14 @@ const friendly = (m) => /401|api key/i.test(m) ? 'OpenAI rejected the API key. C
 
 $('start').onclick = async () => {
   $('err').textContent = '';
-  const calendarSchedule = window.taskPilotCalendarSchedule?.();
+  const calendarSchedule = window.taskPilotCalendarSchedule?.() ?? (() => {
+    const toggle = $('calendarAutoSchedule');
+    if (!toggle) return null;
+    const date = new Date();
+    let timeZone = 'Asia/Kolkata';
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || timeZone; } catch {}
+    return { enabled:toggle.checked, startDate:`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`, workdayStart:'09:00', workdayEnd:'17:00', timeZone };
+  })();
   const body = { objective:$('objective').value, model:$('model').value, maxIterations:Number($('iters').value), ...(calendarSchedule ? { calendarSchedule } : {}) };
   const res = await fetch('/api/start', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
   const data = await res.json();

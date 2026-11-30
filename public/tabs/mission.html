@@ -7,17 +7,10 @@
   <div class="actions" style="margin:12px 0"><button type="button" class="btn primary" id="calendarConnect">Connect Google Calendar</button><button type="button" class="btn" id="calendarDisconnect" hidden>Disconnect</button></div>
   <div id="calendarAutoControls" hidden>
     <label class="check-row"><input type="checkbox" id="calendarAutoSchedule" checked> Automatically add this mission’s tasks to Google Calendar when the agent finishes</label>
-    <p class="sub" style="margin:6px 0 12px">Task lengths are estimated by the agent. TaskPilot finds free weekday slots and schedules in order, starting on the date below.</p>
-    <div class="row"><div><label for="calendarScheduleDate">Start scheduling from</label><input id="calendarScheduleDate" type="date"></div><div><label for="calendarTimezone">Time zone</label><input id="calendarTimezone" value="Asia/Kolkata" required></div></div>
-    <div class="row"><div><label for="calendarWorkStart">Working day starts</label><input id="calendarWorkStart" type="time" value="09:00" required></div><div><label for="calendarWorkEnd">Working day ends</label><input id="calendarWorkEnd" type="time" value="17:00" required></div></div>
+    <p class="sub" style="margin:6px 0 12px">Task titles and time estimates come from the agent’s plan for your objective. TaskPilot schedules them in your local time zone on weekdays between 9 AM and 5 PM, avoiding existing events. It starts today if there is room, otherwise at the next available slot.</p>
     <div id="calendarAutoMessage" role="status" style="margin:10px 0"></div>
   </div>
-  <form id="calendarEventForm" hidden style="display:none;max-width:560px">
-    <label for="calendarTitle">Event title</label><input id="calendarTitle" maxlength="200" required placeholder="Project meeting" />
-    <div class="row"><div><label for="calendarStart">Start</label><input id="calendarStart" type="datetime-local" required /></div><div><label for="calendarEnd">End</label><input id="calendarEnd" type="datetime-local" required /></div></div>
-    <label for="calendarDescription">Description (optional)</label><textarea id="calendarDescription" maxlength="2000" rows="2"></textarea>
-    <button class="btn primary" type="submit">Review and create event</button>
-  </form><div id="calendarMessage" role="status" style="margin-top:10px"></div>
+  <div id="calendarMessage" role="status" style="margin-top:10px"></div>
 </div>
 <div class="grid-m">
         <div class="stack">
