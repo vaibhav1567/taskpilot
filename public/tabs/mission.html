@@ -17,21 +17,21 @@
           <div class="panel" data-tilt>
             <h2>Objective</h2>
             <label for="objective">What should the agent achieve?</label>
-            <textarea id="objective" maxlength="300" placeholder="Integrate Stripe in TypeScript"></textarea>
+            <textarea id="objective" maxlength="300" placeholder="Learn to play guitar"></textarea>
             <div class="suggestions-header">
               <span>Suggested missions <small>· refreshed automatically</small></span>
               <button type="button" id="refreshSuggestions" class="suggestions-refresh" aria-label="Show more mission suggestions" title="Show more suggestions">↻ More ideas</button>
             </div>
             <div class="chips" id="missionSuggestions" aria-label="Suggested missions">
-              <button type="button" class="chip">Learn to skate with a beginner daily practice plan</button>
-              <button type="button" class="chip">Learn to draw with short daily sketch exercises</button>
-              <button type="button" class="chip">Learn how to cook an egg, step by step</button>
+              <button type="button" class="chip">Learn to skate</button>
+              <button type="button" class="chip">Learn to draw</button>
+              <button type="button" class="chip">Cook an egg</button>
             </div>
             <div class="row">
               <div><label for="model">Model</label><select id="model"></select></div>
               <div><label for="iters">Steps</label><input id="iters" type="number" min="1" value="5"></div>
             </div>
-            <div class="actions"><button id="start" class="btn primary">Start agent</button><button id="stop" class="btn" disabled>Stop</button></div>
+            <div class="actions"><button id="start" class="btn primary">Start</button><button id="stop" class="btn" disabled>Stop</button></div>
             <div id="err" class="err" role="alert"></div>
           </div>
           <div class="panel" data-tilt>

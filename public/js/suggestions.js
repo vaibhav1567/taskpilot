@@ -1,31 +1,18 @@
 /* Rotating, curated mission ideas. Never changes a user's typed objective. */
 (() => {
   const suggestions = [
-    'Build a personal portfolio website', 'Plan a product launch',
-    'Create a weekly study schedule', 'Organize a community event',
-    'Design a habit tracking app', 'Prepare for a job interview',
-    'Create a small business budget', 'Plan a weekend trip',
-    'Build a REST API with authentication', 'Design a customer feedback survey',
-    'Create a marketing content calendar', 'Plan a fitness routine',
-    'Research competitors for a startup', 'Create a project timeline',
-    'Build a simple expense tracker', 'Plan a college presentation',
-    'Design an online store', 'Create an email newsletter',
-    'Organize a reading challenge', 'Plan a fundraising campaign',
-    'Build a task management dashboard', 'Create a social media strategy',
-    'Plan a team workshop', 'Prepare a research report',
-    'Set up a personal knowledge base', 'Develop a mobile app prototype',
-    'Plan a home renovation', 'Create a customer onboarding process',
-    'Organize an online webinar', 'Build a study flashcard app',
-    'Learn to skate with a beginner daily practice plan',
-    'Learn to draw with short daily sketch exercises',
-    'Learn to swim with a beginner practice plan',
-    'Learn guitar with a daily practice plan',
-    'Learn piano with a daily practice plan',
-    'Practice cricket skills with a daily training plan',
-    'Practice football skills with a daily training plan',
-    'Learn how to cook an egg, step by step',
-    'Build a simple daily stretching routine',
-    'Start a daily reading habit'
+    'Learn to skate', 'Learn to draw', 'Learn to swim',
+    'Learn guitar', 'Learn piano', 'Practice cricket',
+    'Practice football', 'Cook an egg', 'Start daily stretching',
+    'Read every day', 'Prepare for my viva', 'Plan a study routine',
+    'Practice public speaking', 'Learn to cook', 'Plan healthy meals',
+    'Organize my room', 'Plan a weekend trip', 'Save money monthly',
+    'Start a fitness routine', 'Grow a small garden', 'Train for a 5K',
+    'Practice daily writing', 'Improve my handwriting', 'Learn photography',
+    'Try daily meditation', 'Plan a family event', 'Bake a cake',
+    'Create a cleaning routine', 'Learn to drive', 'Build a morning routine',
+    'Prepare for a job interview', 'Organize a community event',
+    'Plan a college presentation', 'Start a reading challenge'
   ];
   const container = document.getElementById('missionSuggestions');
   const refresh = document.getElementById('refreshSuggestions');
