@@ -89,7 +89,8 @@ export function addAgentTask(userId, runId, agentTask, fallbackName = '') {
   if (externalId && tasks.some(t => t.userId === userId && t.runId === runId && t.externalId === externalId)) return Promise.resolve();
   if (!externalId && tasks.some(t => t.userId === userId && t.runId === runId && t.name === name)) return Promise.resolve();
   const now = new Date().toISOString();
-  tasks.push({ id: crypto.randomUUID(), userId, runId, externalId, name, status: 'pending', mode: 'manual', createdAt: now, updatedAt: now });
+  const duration = Number(agentTask?.durationMinutes);
+  tasks.push({ id: crypto.randomUUID(), userId, runId, externalId, name, ...(Number.isFinite(duration) ? { durationMinutes: Math.min(180, Math.max(30, Math.round(duration / 15) * 15)) } : {}), status: 'pending', mode: 'manual', createdAt: now, updatedAt: now });
   const mission = missions.find(m => m.id === runId && m.userId === userId);
   if (mission && placeholderTitle(mission.title, mission.id)) {
     const suggestion = suggestMissionTitle(tasks.filter(t => t.userId === userId && t.runId === runId).map(t => t.name));
@@ -105,6 +106,18 @@ export function updateTask(userId, id, status) {
   task.status = status;
   task.updatedAt = new Date().toISOString();
   return persist().then(() => { const { userId: _userId, ...publicTask } = task; return { task: publicTask }; });
+}
+
+export async function updateAgentTaskCalendarSchedule(userId, runId, externalId, event) {
+  const task = tasks.find(t => t.userId === userId && t.runId === runId && t.externalId === clean(externalId));
+  if (!task) return false;
+  task.scheduledStart = event.start;
+  task.scheduledEnd = event.end;
+  task.calendarEventId = event.id;
+  task.calendarEventLink = event.link;
+  task.updatedAt = new Date().toISOString();
+  await persist();
+  return true;
 }
 
 export function deleteTask(userId, id) {

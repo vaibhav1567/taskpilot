@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BabyAGI } from './src/babyagi.js';
-import { initCalendar, mountCalendar } from './calendar.js';
+import { initCalendar, mountCalendar, calendarConnected, scheduleCalendarTasks, validateCalendarSchedulePreferences } from './calendar.js';
 import { initAuth, mountAuth, requireAuth, currentUser, sameOrigin } from './auth.js';
-import { initTasks, listTasks, addAgentTask, updateTask, deleteTask, listMissions, createMission, setMissionState, renameMission, deleteMission } from './task-store.js';
+import { initTasks, listTasks, addAgentTask, updateTask, updateAgentTaskCalendarSchedule, deleteTask, listMissions, createMission, setMissionState, renameMission, deleteMission } from './task-store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -101,12 +101,19 @@ app.post('/api/start', async (req, res) => {
     return res.status(400).json({ error: 'Objective must be 5 to 300 characters.' });
   if (!MODELS.includes(model))
     return res.status(400).json({ error: 'Model not allowed.' });
+  const autoSchedule = req.body?.calendarSchedule?.enabled === true;
+  const schedulePreferences = req.body?.calendarSchedule;
+  if (autoSchedule) {
+    if (!calendarConnected(req.user.id)) return res.status(400).json({ error: 'Connect Google Calendar before enabling automatic scheduling.' });
+    try { validateCalendarSchedulePreferences(schedulePreferences); }
+    catch (err) { return res.status(400).json({ error: err.message }); }
+  }
   const active = [...runs.values()].filter((r) => !r.done).length;
   if (active >= MAX_ACTIVE_RUNS)
     return res.status(429).json({ error: 'Too many agents running. Try again shortly.' });
 
   const runId = crypto.randomUUID();
-  const run = { id: runId, events: [], clients: new Set(), objective, model, done: false, agent: null, userId: req.user.id };
+  const run = { id: runId, events: [], clients: new Set(), objective, model, done: false, agent: null, userId: req.user.id, autoSchedule, schedulePreferences };
   try { await createMission(req.user.id, runId, objective); } catch (err) { console.error(err); return res.status(500).json({ error: 'Could not save mission.' }); }
   run.agent = new BabyAGI({
     objective,
@@ -114,7 +121,22 @@ app.post('/api/start', async (req, res) => {
     maxIterations: Math.min(Math.max(iterations, 1), MAX_ITER),
     // Prefer a hosted Ollama API key; the legacy token remains for the local proxy.
     apiKey: process.env.OLLAMA_API_KEY || process.env.TASKPILOT_OLLAMA_TOKEN || "ollama",
-    emit: (event, data) => publish(run, event, data),
+    emit: (event, data) => {
+      if (event === 'status' && data?.state === 'finished' && run.autoSchedule) {
+        publish(run, 'calendarSchedule', { state: 'scheduling' });
+        const planned = [...run.agent.results, ...run.agent.tasks];
+        const unique = [...new Map(planned.filter(t => !/^make a plan for:/i.test(t.name || '')).map(t => [String(t.name).trim().toLowerCase(), t])).values()];
+        Promise.resolve().then(() => scheduleCalendarTasks(run.userId, unique, run.schedulePreferences, run.objective))
+          .then(async result => {
+            for (const event of result.created) await updateAgentTaskCalendarSchedule(run.userId, run.id, event.agentTaskId, event);
+            publish(run, 'calendarSchedule', result);
+          })
+          .catch(err => { console.error('Calendar auto-schedule:', err.message); publish(run, 'calendarSchedule', { error: err.message || 'Calendar scheduling failed.' }); })
+          .finally(() => publish(run, 'status', data));
+        return;
+      }
+      publish(run, event, data);
+    },
   });
   runs.set(runId, run);
   Promise.resolve().then(() => run.agent.run()).catch(err => { console.error(err); publish(run, 'status', { state: 'error', message: 'Mission execution failed.' }); }); // fire and forget

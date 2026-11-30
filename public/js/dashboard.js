@@ -1,4 +1,12 @@
 const personal = { tasks: [], missions: [], busy: new Set(), selectedId: null };
+function calendarTaskDetails(task) {
+  if (!task.scheduledStart || !task.scheduledEnd) return `${task.mode === 'manual' ? 'Manual update' : 'Managed by integration'}${task.durationMinutes ? ` · ${task.durationMinutes} min estimate` : ''}`;
+  const start = new Date(task.scheduledStart).toLocaleString();
+  const end = new Date(task.scheduledEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  let link = '';
+  try { const url = new URL(task.calendarEventLink); if (url.protocol === 'https:' && ['calendar.google.com', 'www.google.com'].includes(url.hostname)) link = `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Open event</a>`; } catch {}
+  return `Calendar · ${esc(start)}–${esc(end)}${link ? ` · ${link}` : ''}`;
+}
 async function loadPersonalTasks() {
   try {
     const [taskResponse, missionResponse] = await Promise.all([fetch('/api/tasks'), fetch('/api/missions')]);
@@ -38,7 +46,7 @@ function drawPersonalDashboard() {
   $('progressSummary').textContent = `${s.done} of ${s.tasks.length} tasks completed in this mission`;
   const filter = $('taskFilter').value;
   const visible = s.tasks.filter(t => filter === 'all' || t.status === filter);
-  $('selectedTaskList').innerHTML = visible.length ? visible.map(t => `<div class="task-row"><div class="task-details"><b>${esc(t.name)}</b><small>${t.mode === 'manual' ? 'Manual update' : 'Managed by integration'}</small></div><div class="task-controls">${t.mode === 'manual' ? `<select aria-label="Status for ${esc(t.name)}" data-task-id="${esc(t.id)}" ${personal.busy.has(t.id) ? 'disabled' : ''}><option value="pending" ${t.status === 'pending' ? 'selected' : ''}>Pending</option><option value="in_progress" ${t.status === 'in_progress' ? 'selected' : ''}>In progress</option><option value="completed" ${t.status === 'completed' ? 'selected' : ''}>Completed</option></select>` : `<span class="task-pill">${esc(t.status.replace('_', ' '))} · Automated</span>`}<button type="button" class="task-delete" data-delete-task-id="${esc(t.id)}" aria-label="Delete ${esc(t.name)}" title="Delete task" ${personal.busy.has(t.id) ? 'disabled' : ''}>✕ Delete</button></div></div>`).join('') : `<p class="empty">${s.tasks.length ? 'No tasks match this filter.' : 'Waiting for AI-generated tasks.'}</p>`;
+  $('selectedTaskList').innerHTML = visible.length ? visible.map(t => `<div class="task-row"><div class="task-details"><b>${esc(t.name)}</b><small>${calendarTaskDetails(t)}</small></div><div class="task-controls">${t.mode === 'manual' ? `<select aria-label="Status for ${esc(t.name)}" data-task-id="${esc(t.id)}" ${personal.busy.has(t.id) ? 'disabled' : ''}><option value="pending" ${t.status === 'pending' ? 'selected' : ''}>Pending</option><option value="in_progress" ${t.status === 'in_progress' ? 'selected' : ''}>In progress</option><option value="completed" ${t.status === 'completed' ? 'selected' : ''}>Completed</option></select>` : `<span class="task-pill">${esc(t.status.replace('_', ' '))} · Automated</span>`}<button type="button" class="task-delete" data-delete-task-id="${esc(t.id)}" aria-label="Delete ${esc(t.name)}" title="Delete task" ${personal.busy.has(t.id) ? 'disabled' : ''}>✕ Delete</button></div></div>`).join('') : `<p class="empty">${s.tasks.length ? 'No tasks match this filter.' : 'Waiting for AI-generated tasks.'}</p>`;
 }
 $('missionColumns').addEventListener('click', event => {
   const btn = event.target.closest('[data-mission-id]');

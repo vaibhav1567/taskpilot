@@ -2,13 +2,19 @@
       <h1>Mission control</h1>
       <p class="sub">Describe a goal. The agent plans the steps, ranks them by priority and works through them while you watch it build in 3D.</p>
       <div class="panel" id="calendarPanel" style="margin:18px 0;padding:20px">
-  <h2>Google Calendar</h2><p class="sub">Connect your own Google account and create an event after reviewing its details.</p>
+  <h2>Google Calendar</h2><p class="sub">Connect your account to automatically schedule agent tasks around events already on your calendar.</p>
   <div id="calendarStatus">Checking connection...</div>
   <div class="actions" style="margin:12px 0"><button type="button" class="btn primary" id="calendarConnect">Connect Google Calendar</button><button type="button" class="btn" id="calendarDisconnect" hidden>Disconnect</button></div>
+  <div id="calendarAutoControls" hidden>
+    <label class="check-row"><input type="checkbox" id="calendarAutoSchedule" checked> Automatically add this mission’s tasks to Google Calendar when the agent finishes</label>
+    <p class="sub" style="margin:6px 0 12px">Task lengths are estimated by the agent. TaskPilot finds free weekday slots and schedules in order, starting on the date below.</p>
+    <div class="row"><div><label for="calendarScheduleDate">Start scheduling from</label><input id="calendarScheduleDate" type="date"></div><div><label for="calendarTimezone">Time zone</label><input id="calendarTimezone" value="Asia/Kolkata" required></div></div>
+    <div class="row"><div><label for="calendarWorkStart">Working day starts</label><input id="calendarWorkStart" type="time" value="09:00" required></div><div><label for="calendarWorkEnd">Working day ends</label><input id="calendarWorkEnd" type="time" value="17:00" required></div></div>
+    <div id="calendarAutoMessage" role="status" style="margin:10px 0"></div>
+  </div>
   <form id="calendarEventForm" hidden style="display:none;max-width:560px">
     <label for="calendarTitle">Event title</label><input id="calendarTitle" maxlength="200" required placeholder="Project meeting" />
     <div class="row"><div><label for="calendarStart">Start</label><input id="calendarStart" type="datetime-local" required /></div><div><label for="calendarEnd">End</label><input id="calendarEnd" type="datetime-local" required /></div></div>
-    <label for="calendarTimezone">Time zone</label><input id="calendarTimezone" value="Asia/Kolkata" required />
     <label for="calendarDescription">Description (optional)</label><textarea id="calendarDescription" maxlength="2000" rows="2"></textarea>
     <button class="btn primary" type="submit">Review and create event</button>
   </form><div id="calendarMessage" role="status" style="margin-top:10px"></div>

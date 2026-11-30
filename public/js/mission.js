@@ -5,7 +5,8 @@ const friendly = (m) => /401|api key/i.test(m) ? 'OpenAI rejected the API key. C
 
 $('start').onclick = async () => {
   $('err').textContent = '';
-  const body = { objective:$('objective').value, model:$('model').value, maxIterations:Number($('iters').value) };
+  const calendarSchedule = window.taskPilotCalendarSchedule?.();
+  const body = { objective:$('objective').value, model:$('model').value, maxIterations:Number($('iters').value), ...(calendarSchedule ? { calendarSchedule } : {}) };
   const res = await fetch('/api/start', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok){ $('err').textContent = data.error; return; }
@@ -22,6 +23,13 @@ $('start').onclick = async () => {
   S.es.addEventListener('result', e => {
     const d = JSON.parse(e.data); S.results.push({ id:d.task.id, name:d.task.name, result:d.result }); S.current = null;
     log(`Finished step ${d.iteration}: ${esc(d.task.name)}`); drawResults(S.results); refresh();
+  });
+  S.es.addEventListener('calendarSchedule', e => {
+    const d = JSON.parse(e.data);
+    window.taskPilotCalendarScheduleMessage?.(d);
+    if (d.state === 'scheduling') log('Agent finished. Finding free calendar slots…');
+    else if (d.error) log(`Calendar scheduling failed: ${esc(d.error)}`);
+    else if (!d.skipped) { log(`Added ${d.created.length} task${d.created.length === 1 ? '' : 's'} to Google Calendar.`); if (typeof loadPersonalTasks === 'function') loadPersonalTasks(); }
   });
   S.es.addEventListener('status', e => {
     const s = JSON.parse(e.data); if (s.state === 'running') return;

@@ -58,7 +58,7 @@ export class BabyAGI {
   // Chain 1: task creation
   async createTasks(lastTask, lastResult) {
     const raw = await this.#ask(
-      'You are a task creation AI. Respond ONLY with JSON: {"tasks": ["task", ...]}.',
+      'You are a task creation AI. Respond ONLY with JSON: {"tasks": [{"name": "task", "durationMinutes": 60}, ...]}. Estimate focused work time for each task as an integer from 30 to 180 minutes.',
       `Objective: ${this.objective}
 Last completed task: ${lastTask}
 Its result: ${lastResult.slice(0, 1500)}
@@ -69,7 +69,12 @@ Create at most 4 NEW tasks that move the objective forward. Do not repeat comple
     );
     try {
       const list = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')).tasks;
-      return Array.isArray(list) ? list.filter((t) => typeof t === 'string' && t.trim()) : [];
+      return Array.isArray(list) ? list.map((task) => {
+        if (typeof task === 'string' && task.trim()) return { name: task.trim(), durationMinutes: 60 };
+        if (!task || typeof task.name !== 'string' || !task.name.trim()) return null;
+        const duration = Number(task.durationMinutes);
+        return { name: task.name.trim(), durationMinutes: Number.isFinite(duration) ? Math.min(180, Math.max(30, Math.round(duration / 15) * 15)) : 60 };
+      }).filter(Boolean) : [];
     } catch { return []; }
   }
 
@@ -123,11 +128,11 @@ Your task: ${task.name}`
 
         const result = await this.execute(task);
         if (this.stopped) break;
-        this.results.push({ id: task.id, name: task.name, result });
+        this.results.push({ id: task.id, name: task.name, durationMinutes: task.durationMinutes, result });
         this.emit('result', { iteration: i, task, result });
 
         const created = await this.createTasks(task.name, result);
-        for (const name of created) this.tasks.push({ id: this.nextId++, name });
+        for (const createdTask of created) this.tasks.push({ id: this.nextId++, ...createdTask });
         await this.prioritizeTasks();
         this.#publishTasks();
       }

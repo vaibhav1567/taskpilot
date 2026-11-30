@@ -61,3 +61,11 @@ nav#primaryNav button{width:100%;text-align:left}
 .suggestions-header small{font-size:11px;color:#8995a8}
 .suggestions-refresh{border:0;background:transparent;color:#4b6fe8;font:inherit;font-size:12px;cursor:pointer;padding:5px 7px;border-radius:6px}
 .suggestions-refresh:hover,.suggestions-refresh:focus-visible{background:#eaf0ff;outline-offset:2px}
+
+/* Automatic calendar scheduling preferences */
+#calendarAutoControls{padding:14px 0 2px}
+#calendarAutoControls .row{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+#calendarAutoControls input[type="date"],#calendarAutoControls input[type="time"],#calendarTimezone{width:100%;font:inherit;color:var(--ink);background:#fff;border:1px solid #d7e0ed;border-radius:9px;padding:10px}
+#calendarAutoControls .check-row{display:flex;align-items:flex-start;gap:9px;color:#36455f;font-size:14px;font-weight:650;line-height:1.45}
+#calendarAutoControls .check-row input{flex:none;margin:3px 0 0;accent-color:#4b6fe8}
+@media(max-width:560px){#calendarAutoControls .row{grid-template-columns:1fr}}

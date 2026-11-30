@@ -15,6 +15,69 @@ function decrypt(encoded) { const b=Buffer.from(encoded,'base64'); const dec=cry
 async function save() { await fs.mkdir(path.dirname(dataFile),{recursive:true}); const tmp=dataFile+'.'+crypto.randomUUID()+'.tmp'; await fs.writeFile(tmp,JSON.stringify(connections,null,2),{mode:0o600}); await fs.rename(tmp,dataFile); }
 async function exchange(params) { const response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)}); const data=await response.json(); if(!response.ok) throw new Error(data.error_description || data.error || 'Google token exchange failed'); return data; }
 async function accessToken(userId) { const saved=connections[userId]; if(!saved) throw new Error('Connect Google Calendar first.'); const t=decrypt(saved); if(t.expires_at>Date.now()+60_000) return t.access_token; if(!t.refresh_token) throw new Error('Google connection expired. Reconnect Calendar.'); const updated=await exchange({client_id:clientId(),client_secret:clientSecret(),grant_type:'refresh_token',refresh_token:t.refresh_token}); const next={...t,...updated,expires_at:Date.now()+(updated.expires_in||3600)*1000}; connections[userId]=encrypt(next); await save(); return next.access_token; }
+
+function validTimeZone(value) { try { new Intl.DateTimeFormat('en-US',{timeZone:value}).format(); return true; } catch { return false; } }
+function localDateTimeToEpoch(date, time, timeZone) {
+ const [year,month,day]=date.split('-').map(Number), [hour,minute]=time.split(':').map(Number);
+ const wanted=Date.UTC(year,month-1,day,hour,minute); let guess=wanted;
+ for(let i=0;i<3;i++){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(guess));
+  const get=t=>Number(parts.find(p=>p.type===t)?.value);
+  const represented=Date.UTC(get('year'),get('month')-1,get('day'),get('hour'),get('minute'));
+  const delta=wanted-represented; if(!delta) return guess; guess+=delta;
+ }
+ const check=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(guess));
+ const get=t=>Number(check.find(p=>p.type===t)?.value);
+ if(get('year')!==year||get('month')!==month||get('day')!==day||get('hour')!==hour||get('minute')!==minute) throw new Error('A scheduled local time does not exist in the selected time zone.');
+ return guess;
+}
+function shiftDate(date,days){const d=new Date(`${date}T00:00:00Z`);d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+async function calendarEvents(token,start,end){
+ const events=[];let pageToken;
+ do { const u=new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events');u.searchParams.set('timeMin',new Date(start).toISOString());u.searchParams.set('timeMax',new Date(end).toISOString());u.searchParams.set('singleEvents','true');u.searchParams.set('orderBy','startTime');u.searchParams.set('maxResults','2500');if(pageToken)u.searchParams.set('pageToken',pageToken);
+  const r=await fetch(u,{headers:{Authorization:'Bearer '+token}});const d=await r.json();if(!r.ok)throw new Error(d.error?.message||'Could not check your calendar for conflicts.');events.push(...(d.items||[]));pageToken=d.nextPageToken;
+ }while(pageToken);return events;
+}
+function eventBounds(event,timeZone){
+ const start=event.start?.dateTime?Date.parse(event.start.dateTime):event.start?.date?localDateTimeToEpoch(event.start.date,'00:00',event.start.timeZone||timeZone):NaN;
+ const end=event.end?.dateTime?Date.parse(event.end.dateTime):event.end?.date?localDateTimeToEpoch(event.end.date,'00:00',event.end.timeZone||timeZone):NaN;
+ return {start,end};
+}
+async function createGoogleEvent(token,event){
+  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(event)});const d=await r.json();if(!r.ok)throw new Error(d.error?.message||'Google Calendar rejected a scheduled task.');return {id:d.id,link:d.htmlLink,summary:d.summary,start:d.start?.dateTime,end:d.end?.dateTime};
+}
+export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitle){
+ if(!connections[userId])throw new Error('Connect Google Calendar before starting an auto-scheduled mission.');
+ validateCalendarSchedulePreferences(preferences);
+ const {startDate,workdayStart,workdayEnd,timeZone}=preferences;
+ const items=(Array.isArray(tasks)?tasks:[]).filter(t=>typeof t?.name==='string'&&!/^make a plan for:/i.test(t.name.trim())).map(t=>({name:t.name.trim(),durationMinutes:Math.min(180,Math.max(30,Math.round((Number(t.durationMinutes)||60)/15)*15))})).filter(t=>t.name).slice(0,30);
+ if(!items.length)return {created:[],skipped:true,message:'No actionable agent tasks were available to schedule.'};
+ const firstWorkday=localDateTimeToEpoch(startDate,workdayStart,timeZone),rangeEnd=localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone),token=await accessToken(userId);const busy=await calendarEvents(token,Math.min(Date.now(),firstWorkday),rangeEnd);
+ const intervals=busy.filter(e=>e.status!=='cancelled').map(e=>eventBounds(e,timeZone)).filter(e=>Number.isFinite(e.start)&&Number.isFinite(e.end)&&e.end>e.start).sort((a,b)=>a.start-b.start);
+ let cursor=Math.max(Date.now(),firstWorkday),created=[];const durationFor=(t)=>t.durationMinutes*60_000;
+ for(const task of items){
+  let placement=null;
+  for(let offset=0;offset<60&&!placement;offset++){
+   const day=shiftDate(startDate,offset),weekday=new Date(`${day}T12:00:00Z`).getUTCDay();if(weekday===0||weekday===6)continue;
+   const dayStart=localDateTimeToEpoch(day,workdayStart,timeZone),dayEnd=localDateTimeToEpoch(day,workdayEnd,timeZone);let candidate=Math.max(dayStart,cursor);
+   if(candidate>=dayEnd)continue;
+   for(const interval of intervals){if(interval.end<=candidate)continue;if(interval.start>=dayEnd)break;if(candidate+durationFor(task)<=interval.start)break;if(candidate<interval.end&&candidate+durationFor(task)>interval.start)candidate=interval.end;}
+   if(candidate+durationFor(task)<=dayEnd&&candidate>=Date.now()&&candidate<rangeEnd)placement={start:candidate,end:candidate+durationFor(task)};
+  }
+  if(!placement)throw new Error(`Could not find a free working-hour slot within 60 days for “${task.name}”.`);
+  let event;try{event=await createGoogleEvent(token,{summary:task.name,description:`Task from TaskPilot mission: ${missionTitle}`,start:{dateTime:new Date(placement.start).toISOString(),timeZone},end:{dateTime:new Date(placement.end).toISOString(),timeZone}});}catch(error){throw new Error(`Added ${created.length} task${created.length===1?'':'s'} before Google Calendar failed: ${error.message}`);}
+  created.push({...event,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
+ }
+ return {created,skipped:false};
+}
+export function calendarConnected(userId){return !!connections[userId];}
+export function validateCalendarSchedulePreferences(preferences){
+ const {startDate,workdayStart,workdayEnd,timeZone}=preferences||{};
+ if(typeof startDate!=='string'||!/^\d{4}-\d\d-\d\d$/.test(startDate)||!Number.isFinite(Date.parse(`${startDate}T00:00:00Z`))||new Date(`${startDate}T00:00:00Z`).toISOString().slice(0,10)!==startDate)throw new Error('Choose a valid schedule start date.');
+ if(typeof workdayStart!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(workdayStart)||typeof workdayEnd!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(workdayEnd)||workdayEnd<=workdayStart)throw new Error('Choose valid working hours; end must be after start.');
+ if(typeof timeZone!=='string'||!validTimeZone(timeZone))throw new Error('Choose a valid time zone.');
+ if(localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone)<=Date.now())throw new Error('Choose a start date that leaves at least one future scheduling day within 60 days.');
+}
 export async function initCalendar() { try { connections=JSON.parse(await fs.readFile(dataFile,'utf8')); } catch(e) { if(e.code!=='ENOENT') throw e; connections={}; } }
 export function mountCalendar(app) {
  app.get('/api/calendar/callback', async(req,res)=>{
