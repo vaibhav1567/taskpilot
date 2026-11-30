@@ -71,6 +71,14 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
  return {created,skipped:false};
 }
 export function calendarConnected(userId){return !!connections[userId];}
+export async function syncCalendarTaskCompletion(userId,task,completed){
+ if(!task?.calendarEventId) return null;
+ const token=await accessToken(userId),summary=`${completed?'✅ ':''}${task.name}`;
+ const response=await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(task.calendarEventId)}`,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({summary})});
+ const result=await response.json();
+ if(!response.ok) throw new Error(result.error?.message||'Google Calendar could not update this event.');
+ return {id:result.id,summary:result.summary,link:result.htmlLink};
+}
 export function validateCalendarSchedulePreferences(preferences){
  const {startDate,workdayStart,workdayEnd,timeZone}=preferences||{};
  if(typeof startDate!=='string'||!/^\d{4}-\d\d-\d\d$/.test(startDate)||!Number.isFinite(Date.parse(`${startDate}T00:00:00Z`))||new Date(`${startDate}T00:00:00Z`).toISOString().slice(0,10)!==startDate)throw new Error('Choose a valid schedule start date.');

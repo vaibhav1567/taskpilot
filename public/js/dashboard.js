@@ -117,7 +117,7 @@ $('selectedTaskList').addEventListener('change', async event => {
     const task = personal.tasks.find(t => t.id === id);
     if (task) task.status = result.task.status;
     $('taskError').textContent = '';
-  } catch (err) { $('taskError').textContent = err.message; await loadPersonalTasks(); }
+  } catch (err) { await loadPersonalTasks(); $('taskError').textContent = err.message; }
   finally { personal.busy.delete(id); drawPersonalDashboard(); }
 });
 $('selectedTaskList').addEventListener('click', async event => {

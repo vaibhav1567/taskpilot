@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BabyAGI } from './src/babyagi.js';
-import { initCalendar, mountCalendar, calendarConnected, scheduleCalendarTasks, validateCalendarSchedulePreferences } from './calendar.js';
+import { initCalendar, mountCalendar, calendarConnected, scheduleCalendarTasks, syncCalendarTaskCompletion, validateCalendarSchedulePreferences } from './calendar.js';
 import { initAuth, mountAuth, requireAuth, currentUser, sameOrigin } from './auth.js';
 import { initTasks, listTasks, addAgentTask, updateTask, updateAgentTaskCalendarSchedule, deleteTask, listMissions, createMission, setMissionState, renameMission, deleteMission } from './task-store.js';
 
@@ -103,10 +103,17 @@ app.delete('/api/missions/:id', async (req, res) => {
 
 app.patch('/api/tasks/:id', async (req, res) => {
   try {
-    const result = await updateTask(req.user.id, req.params.id, req.body?.status);
+    const status = req.body?.status;
+    if (!['pending', 'in_progress', 'completed'].includes(status)) return res.status(400).json({ error: 'Invalid task status.' });
+    const existing = listTasks(req.user.id).find(task => task.id === req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Task not found.' });
+    if (existing.mode !== 'manual') return res.status(403).json({ error: 'This task is controlled by an integration.' });
+    let calendarEvent;
+    if (existing.calendarEventId) calendarEvent = await syncCalendarTaskCompletion(req.user.id, existing, status === 'completed');
+    const result = await updateTask(req.user.id, req.params.id, status);
     if (result.error) return res.status(result.code).json({ error: result.error });
-    res.json({ task: result.task });
-  } catch (err) { console.error(err); res.status(500).json({ error: 'Unable to save task status.' }); }
+    res.json({ task: result.task, ...(calendarEvent ? { calendarEvent } : {}) });
+  } catch (err) { console.error('Task status sync:', err.message); res.status(502).json({ error: `Could not update task and Google Calendar: ${err.message}` }); }
 });
 
 app.delete('/api/tasks/:id', async (req, res) => {
