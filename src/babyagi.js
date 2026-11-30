@@ -1,5 +1,36 @@
 import OpenAI from 'openai';
 
+function parseCreatedTasks(raw) {
+  const cleaned = String(raw || '').replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
+  let payload;
+  try { payload = JSON.parse(cleaned); }
+  catch {
+    const start = cleaned.indexOf('{'), end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) { try { payload = JSON.parse(cleaned.slice(start, end + 1)); } catch {} }
+  }
+  const list = payload?.tasks;
+  const normalize = task => {
+    if (typeof task === 'string' && task.trim()) return { name: task.trim(), durationMinutes: 60 };
+    if (!task || typeof task.name !== 'string' || !task.name.trim()) return null;
+    const duration = Number(task.durationMinutes);
+    return { name: task.name.trim(), durationMinutes: Number.isFinite(duration) ? Math.min(180, Math.max(30, Math.round(duration / 15) * 15)) : 60 };
+  };
+  if (Array.isArray(list)) return list.map(normalize).filter(Boolean).slice(0, 4);
+  // Some local and free hosted models ignore the JSON-only instruction but still
+  // return useful numbered or bulleted steps. Keep those instead of dropping them.
+  return cleaned.split('\n').map(line => line.match(/^\s*(?:[-*•]\s+|\d+[.)]\s+|(?:Task|Step)\s+\d+[:.)-]\s*)(.{8,})$/i)?.[1]?.trim())
+    .filter(Boolean).map(name => ({ name: name.replace(/^['"`]|['"`]$/g, ''), durationMinutes: 60 })).slice(0, 4);
+}
+
+function fallbackObjectiveTasks(objective) {
+  const goal = objective.trim().replace(/[.!?]+$/, '');
+  return [
+    { name: `Research requirements for: ${goal}`, durationMinutes: 60 },
+    { name: `Create the main deliverable for: ${goal}`, durationMinutes: 90 },
+    { name: `Review and refine: ${goal}`, durationMinutes: 60 },
+  ];
+}
+
 /**
  * BabyAGI: three chains in a loop.
  *   1. creation      -> new tasks from the objective + latest result
@@ -57,25 +88,37 @@ export class BabyAGI {
 
   // Chain 1: task creation
   async createTasks(lastTask, lastResult) {
-    const raw = await this.#ask(
-      'You are a task creation AI. Respond ONLY with JSON: {"tasks": [{"name": "task", "durationMinutes": 60}, ...]}. Create concise, calendar-friendly task titles directly relevant to the user objective. Estimate focused work time for each task as an integer from 30 to 180 minutes.',
-      `Objective: ${this.objective}
+    const user = `Objective: ${this.objective}
 Last completed task: ${lastTask}
 Its result: ${lastResult.slice(0, 1500)}
 Incomplete tasks: ${JSON.stringify(this.tasks.map((t) => t.name))}
 All completed tasks: ${JSON.stringify(this.results.map((r) => r.name))}
 
-Create at most 4 NEW tasks that move the objective forward. Do not repeat completed or incomplete tasks. Return {"tasks": []} if the objective is met.`,
-    );
+Create up to 4 concrete, concise, calendar-friendly tasks that advance the objective. Do not repeat completed or incomplete tasks. A planning response by itself does NOT complete the objective: when the last task was making a plan, convert that plan into actionable steps. Give each task a durationMinutes estimate from 30 to 180. Respond as JSON only: {"tasks":[{"name":"...","durationMinutes":60}]}. Return an empty array only if there is truly no work left.`;
+    let raw = '';
     try {
-      const list = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')).tasks;
-      return Array.isArray(list) ? list.map((task) => {
-        if (typeof task === 'string' && task.trim()) return { name: task.trim(), durationMinutes: 60 };
-        if (!task || typeof task.name !== 'string' || !task.name.trim()) return null;
-        const duration = Number(task.durationMinutes);
-        return { name: task.name.trim(), durationMinutes: Number.isFinite(duration) ? Math.min(180, Math.max(30, Math.round(duration / 15) * 15)) : 60 };
-      }).filter(Boolean) : [];
-    } catch { return []; }
+      raw = await this.#ask(
+        'You create actionable task lists from objectives. Return valid JSON only with a tasks array. Do not claim the objective is complete just because you described a plan. Estimate each task duration in minutes, between 30 and 180.',
+        user,
+      );
+    } catch (error) {
+      if (!/^make a plan for:/i.test(lastTask)) throw error;
+    }
+    let tasks = parseCreatedTasks(raw);
+    if (!tasks.length && /^make a plan for:/i.test(lastTask)) {
+      // Retry once with a focused expansion prompt; free models sometimes return []
+      // when they interpret a planning objective as already satisfied.
+      try {
+        raw = await this.#ask(
+          'Turn the objective and plan into 3 practical work tasks for the user to do. Never return an empty list for a planning objective. Respond only with JSON: {"tasks":[{"name":"...","durationMinutes":60}]}.',
+          `Objective: ${this.objective}\nPlan produced by the agent:\n${lastResult.slice(0, 2500)}\nCreate concrete steps derived from this objective.`,
+        );
+        tasks = parseCreatedTasks(raw);
+      } catch { /* use the plan text or objective-based fallback below */ }
+      if (!tasks.length) tasks = parseCreatedTasks(lastResult);
+      if (!tasks.length) tasks = fallbackObjectiveTasks(this.objective);
+    }
+    return tasks;
   }
 
   // Chain 2: task prioritization
