@@ -1,4 +1,21 @@
 // Load all four views before initializing scripts that access their elements.
+const introScreen = document.getElementById('introScreen');
+const skipIntro = document.getElementById('skipIntro');
+const appShell = document.querySelector('.app');
+let showIntro = true;
+try { showIntro = localStorage.getItem('taskpilot.introSkipped') !== 'true'; } catch {}
+if (showIntro && introScreen) { introScreen.hidden = false; if (appShell) appShell.inert = true; skipIntro?.focus(); }
+skipIntro?.addEventListener('click', () => {
+  if (introScreen) introScreen.hidden = true;
+  if (appShell) appShell.inert = false;
+  try { localStorage.setItem('taskpilot.introSkipped', 'true'); } catch {}
+  const nav = document.getElementById('primaryNav'), toggle = document.getElementById('menuToggle');
+  nav?.classList.add('is-open');
+  toggle?.setAttribute('aria-expanded', 'true');
+  toggle?.setAttribute('aria-label', 'Close navigation menu');
+  nav?.querySelector('button')?.focus();
+});
+
 (async () => {
   try {
     const me = await fetch('/api/auth/me');
