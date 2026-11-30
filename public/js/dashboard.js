@@ -36,7 +36,7 @@ function drawPersonalDashboard() {
   $('selectedMission').hidden = !m;
   if (!m) return;
   const s = missionStats(m);
-  const unscheduled = s.tasks.some(t => !t.calendarEventId && !/^make a plan for:/i.test(t.name));
+  const unscheduled = s.tasks.some(t => !t.calendarEventId && !t.googleTaskId && !/^make a plan for:/i.test(t.name));
   $('calendarReschedulePanel').hidden = !personal.calendarConnected || !unscheduled;
   $('selectedMissionTitle').textContent = m.title || 'Untitled mission';
   $('selectedMissionMeta').textContent = `Mission ${m.id.slice(0, 8)} · ${m.state || 'saved'}`;

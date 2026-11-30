@@ -43,9 +43,6 @@ function eventBounds(event,timeZone){
  const end=event.end?.dateTime?Date.parse(event.end.dateTime):event.end?.date?localDateTimeToEpoch(event.end.date,'00:00',event.end.timeZone||timeZone):NaN;
  return {start,end};
 }
-async function createGoogleEvent(token,event){
-  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(event)});const d=await r.json();if(!r.ok)throw new Error(d.error?.message||'Google Calendar rejected a scheduled task.');return {id:d.id,link:d.htmlLink,summary:d.summary,start:d.start?.dateTime,end:d.end?.dateTime};
-}
 async function googleTasksRequest(token,url,options={}){
  const response=await fetch(url,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(options.headers||{})}});
  const data=response.status===204?{}:await response.json();
@@ -64,13 +61,14 @@ function dateInTimeZone(epoch,timeZone){
  const get=type=>parts.find(part=>part.type===type)?.value;
  return `${get('year')}-${get('month')}-${get('day')}`;
 }
+function formatTimeRange(start,end,timeZone){
+ const formatter=new Intl.DateTimeFormat('en-US',{timeZone,hour:'numeric',minute:'2-digit'});
+ return `${formatter.format(new Date(start))}–${formatter.format(new Date(end))}`;
+}
 async function createGoogleTask(token,listId,task,missionTitle,placement,timeZone){
  const notes=`Mission objective: ${missionTitle}\nEstimated focused time: ${task.durationMinutes} minutes\nScheduled time: ${new Date(placement.start).toISOString()} – ${new Date(placement.end).toISOString()} (${timeZone})`;
- return googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`,{method:'POST',body:JSON.stringify({title:task.name,notes,due:`${dateInTimeZone(placement.start,timeZone)}T00:00:00.000Z`})});
-}
-async function deleteGoogleTask(token,listId,taskId){
- if(!taskId)return;
- await googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,{method:'DELETE'});
+ const title=`${formatTimeRange(placement.start,placement.end,timeZone)} · ${task.name}`;
+ return googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`,{method:'POST',body:JSON.stringify({title,notes,due:`${dateInTimeZone(placement.start,timeZone)}T00:00:00.000Z`})});
 }
 export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitle){
  if(!connections[userId])throw new Error('Connect Google Calendar before starting an auto-scheduled mission.');
@@ -94,10 +92,24 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
   let googleTask;
   try{googleTask=await createGoogleTask(token,taskListId,task,missionTitle,placement,timeZone);}
   catch(error){throw new Error(`Could not create a checkable Google Task: ${error.message}`);}
-  let event;try{event=await createGoogleEvent(token,{summary:task.name,description:`Mission objective: ${missionTitle}\nTask: ${task.name}\nEstimated focused time: ${task.durationMinutes} minutes`,start:{dateTime:new Date(placement.start).toISOString(),timeZone},end:{dateTime:new Date(placement.end).toISOString(),timeZone}});}catch(error){try{await deleteGoogleTask(token,taskListId,googleTask.id);}catch(cleanupError){console.error('Google Task cleanup:',cleanupError.message);}throw new Error(`Added ${created.length} task${created.length===1?'':'s'} before Google Calendar failed: ${error.message}`);}
-  created.push({...event,googleTaskId:googleTask.id,googleTaskListId:taskListId,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
+  created.push({id:null,link:null,summary:googleTask.title,start:new Date(placement.start).toISOString(),end:new Date(placement.end).toISOString(),timeZone,googleTaskId:googleTask.id,googleTaskListId:taskListId,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
  }
  return {created,skipped:false};
+}
+export async function removeCalendarTaskTimeBlocks(userId,tasks,timeZone){
+ if(!connections[userId])throw new Error('Connect Google Calendar first.');
+ if(!validTimeZone(timeZone))throw new Error('Choose a valid local time zone.');
+ const linked=(Array.isArray(tasks)?tasks:[]).filter(task=>task.googleTaskId&&task.googleTaskListId&&task.calendarEventId);
+ if(!linked.length)return {removed:[]};
+ const token=await accessToken(userId),removed=[];
+ for(const task of linked){
+  const title=`${formatTimeRange(Date.parse(task.scheduledStart),Date.parse(task.scheduledEnd),timeZone)} · ${task.name}`;
+  await googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(task.googleTaskListId)}/tasks/${encodeURIComponent(task.googleTaskId)}`,{method:'PATCH',body:JSON.stringify({title,notes:`Scheduled ${formatTimeRange(Date.parse(task.scheduledStart),Date.parse(task.scheduledEnd),timeZone)} (${timeZone}). Estimated focused time: ${task.durationMinutes||Math.round((Date.parse(task.scheduledEnd)-Date.parse(task.scheduledStart))/60000)} minutes.`})});
+  const response=await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(task.calendarEventId)}`,{method:'DELETE',headers:{Authorization:'Bearer '+token}});
+  if(!response.ok&&response.status!==404&&response.status!==410){let data={};try{data=await response.json();}catch{}throw new Error(data.error?.message||`Could not remove the duplicate time block for “${task.name}”.`);}
+  removed.push(task.id);
+ }
+ return {removed};
 }
 export function calendarConnected(userId){return !!connections[userId];}
 export async function syncCalendarTaskCompletion(userId,task,completed){

@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BabyAGI } from './src/babyagi.js';
-import { initCalendar, mountCalendar, calendarConnected, scheduleCalendarTasks, syncCalendarTaskCompletion, validateCalendarSchedulePreferences } from './calendar.js';
+import { initCalendar, mountCalendar, calendarConnected, scheduleCalendarTasks, syncCalendarTaskCompletion, removeCalendarTaskTimeBlocks, validateCalendarSchedulePreferences } from './calendar.js';
 import { initAuth, mountAuth, requireAuth, currentUser, sameOrigin } from './auth.js';
-import { initTasks, listTasks, addAgentTask, updateTask, updateAgentTaskCalendarSchedule, deleteTask, listMissions, createMission, setMissionState, renameMission, deleteMission } from './task-store.js';
+import { initTasks, listTasks, addAgentTask, updateTask, updateAgentTaskCalendarSchedule, clearAgentTaskCalendarEvent, deleteTask, listMissions, createMission, setMissionState, renameMission, deleteMission } from './task-store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -53,13 +53,22 @@ function publish(run, event, data) {
 
 app.get('/api/missions', (req, res) => res.json({ missions: listMissions(req.user.id) }));
 app.get('/api/tasks', (req, res) => res.json({ tasks: listTasks(req.user.id) }));
+app.post('/api/calendar/tasks-only', async (req,res) => {
+  try {
+    const timeZone=req.body?.timeZone;
+    const linked=listTasks(req.user.id).filter(task=>task.googleTaskId&&task.calendarEventId);
+    const result=await removeCalendarTaskTimeBlocks(req.user.id,linked,timeZone);
+    for(const taskId of result.removed)await clearAgentTaskCalendarEvent(req.user.id,taskId);
+    res.json({removed:result.removed.length});
+  } catch(err) { console.error('Calendar time-block cleanup:',err.message); res.status(502).json({error:err.message||'Could not remove duplicate calendar events.'}); }
+});
 app.post('/api/missions/:id/calendar-schedule', async (req, res) => {
   const mission = listMissions(req.user.id).find(item => item.id === req.params.id);
   if (!mission) return res.status(404).json({ error: 'Mission not found.' });
   if (!calendarConnected(req.user.id)) return res.status(400).json({ error: 'Connect Google Calendar in Mission Control first.' });
   const lock = `${req.user.id}:${mission.id}`;
   if (calendarSchedulingMissions.has(lock)) return res.status(409).json({ error: 'This mission is already being added to Google Calendar.' });
-  const pendingTasks = listTasks(req.user.id).filter(task => task.runId === mission.id && !task.calendarEventId && !/^make a plan for:/i.test(task.name));
+  const pendingTasks = listTasks(req.user.id).filter(task => task.runId === mission.id && !task.calendarEventId && !task.googleTaskId && !/^make a plan for:/i.test(task.name));
   if (!pendingTasks.length) return res.status(400).json({ error: 'There are no unscheduled agent tasks in this mission.' });
   let timeZone = req.body?.timeZone;
   try { new Intl.DateTimeFormat('en-US', { timeZone }).format(); }

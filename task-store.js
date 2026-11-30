@@ -114,11 +114,24 @@ export async function updateAgentTaskCalendarSchedule(userId, runId, externalId,
   if (!task) return false;
   task.scheduledStart = event.start;
   task.scheduledEnd = event.end;
-  task.calendarEventId = event.id;
-  task.calendarEventLink = event.link;
+  task.scheduledTimeZone = event.timeZone;
+  if (event.id) task.calendarEventId = event.id;
+  else delete task.calendarEventId;
+  if (event.link) task.calendarEventLink = event.link;
+  else delete task.calendarEventLink;
   task.googleTaskId = event.googleTaskId;
   task.googleTaskListId = event.googleTaskListId;
   task.updatedAt = new Date().toISOString();
+  await persist();
+  return true;
+}
+
+export async function clearAgentTaskCalendarEvent(userId,taskId){
+  const task=tasks.find(item=>item.userId===userId&&item.id===taskId);
+  if(!task)return false;
+  delete task.calendarEventId;
+  delete task.calendarEventLink;
+  task.updatedAt=new Date().toISOString();
   await persist();
   return true;
 }
