@@ -13,6 +13,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const MODELS = (process.env.ALLOWED_MODELS || 'llama3.2:3b').split(',').map((s) => s.trim());
 const MAX_ITER = Number(process.env.MAX_ITERATIONS) || 15;
 const MAX_ACTIVE_RUNS = 3;
+const calendarSchedulingMissions = new Set();
 
 
 const app = express();
@@ -52,6 +53,32 @@ function publish(run, event, data) {
 
 app.get('/api/missions', (req, res) => res.json({ missions: listMissions(req.user.id) }));
 app.get('/api/tasks', (req, res) => res.json({ tasks: listTasks(req.user.id) }));
+app.post('/api/missions/:id/calendar-schedule', async (req, res) => {
+  const mission = listMissions(req.user.id).find(item => item.id === req.params.id);
+  if (!mission) return res.status(404).json({ error: 'Mission not found.' });
+  if (!calendarConnected(req.user.id)) return res.status(400).json({ error: 'Connect Google Calendar in Mission Control first.' });
+  const lock = `${req.user.id}:${mission.id}`;
+  if (calendarSchedulingMissions.has(lock)) return res.status(409).json({ error: 'This mission is already being added to Google Calendar.' });
+  const pendingTasks = listTasks(req.user.id).filter(task => task.runId === mission.id && !task.calendarEventId && !/^make a plan for:/i.test(task.name));
+  if (!pendingTasks.length) return res.status(400).json({ error: 'There are no unscheduled agent tasks in this mission.' });
+  let timeZone = req.body?.timeZone;
+  try { new Intl.DateTimeFormat('en-US', { timeZone }).format(); }
+  catch { timeZone = 'Asia/Kolkata'; }
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = name => parts.find(item => item.type === name)?.value;
+  const preferences = { startDate: `${part('year')}-${part('month')}-${part('day')}`, workdayStart: '09:00', workdayEnd: '17:00', timeZone };
+  try { validateCalendarSchedulePreferences(preferences); }
+  catch (err) { return res.status(400).json({ error: err.message }); }
+  calendarSchedulingMissions.add(lock);
+  try {
+    const result = await scheduleCalendarTasks(req.user.id, pendingTasks, preferences, mission.title);
+    for (const event of result.created) await updateAgentTaskCalendarSchedule(req.user.id, mission.id, event.agentTaskId, event);
+    res.status(201).json(result);
+  } catch (err) {
+    console.error('Calendar task scheduling:', err.message);
+    res.status(502).json({ error: err.message || 'Could not schedule these tasks.' });
+  } finally { calendarSchedulingMissions.delete(lock); }
+});
 app.patch('/api/missions/:id', async (req, res) => {
   try {
     const result = await renameMission(req.user.id, req.params.id, req.body?.title);
@@ -122,10 +149,11 @@ app.post('/api/start', async (req, res) => {
     // Prefer a hosted Ollama API key; the legacy token remains for the local proxy.
     apiKey: process.env.OLLAMA_API_KEY || process.env.TASKPILOT_OLLAMA_TOKEN || "ollama",
     emit: (event, data) => {
-      if (event === 'status' && data?.state === 'finished' && run.autoSchedule) {
-        publish(run, 'calendarSchedule', { state: 'scheduling' });
+      if (event === 'status' && ['finished', 'stopped', 'error'].includes(data?.state) && run.autoSchedule) {
         const planned = [...run.agent.results, ...run.agent.tasks];
         const unique = [...new Map(planned.filter(t => !/^make a plan for:/i.test(t.name || '')).map(t => [String(t.name).trim().toLowerCase(), t])).values()];
+        if (!unique.length) { publish(run, event, data); return; }
+        publish(run, 'calendarSchedule', { state: 'scheduling' });
         Promise.resolve().then(() => scheduleCalendarTasks(run.userId, unique, run.schedulePreferences, run.objective))
           .then(async result => {
             for (const event of result.created) await updateAgentTaskCalendarSchedule(run.userId, run.id, event.agentTaskId, event);

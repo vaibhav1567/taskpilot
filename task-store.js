@@ -109,7 +109,8 @@ export function updateTask(userId, id, status) {
 }
 
 export async function updateAgentTaskCalendarSchedule(userId, runId, externalId, event) {
-  const task = tasks.find(t => t.userId === userId && t.runId === runId && t.externalId === clean(externalId));
+  const identifier = clean(externalId);
+  const task = tasks.find(t => t.userId === userId && t.runId === runId && (t.id === identifier || t.externalId === identifier));
   if (!task) return false;
   task.scheduledStart = event.start;
   task.scheduledEnd = event.end;

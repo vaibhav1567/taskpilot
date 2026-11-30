@@ -1,4 +1,4 @@
-const personal = { tasks: [], missions: [], busy: new Set(), selectedId: null };
+const personal = { tasks: [], missions: [], busy: new Set(), selectedId: null, calendarConnected: false };
 function calendarTaskDetails(task) {
   if (!task.scheduledStart || !task.scheduledEnd) return `${task.mode === 'manual' ? 'Manual update' : 'Managed by integration'}${task.durationMinutes ? ` · ${task.durationMinutes} min estimate` : ''}`;
   const start = new Date(task.scheduledStart).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -10,10 +10,11 @@ function calendarTaskDetails(task) {
 }
 async function loadPersonalTasks() {
   try {
-    const [taskResponse, missionResponse] = await Promise.all([fetch('/api/tasks'), fetch('/api/missions')]);
+    const [taskResponse, missionResponse, calendarResponse] = await Promise.all([fetch('/api/tasks'), fetch('/api/missions'), fetch('/api/calendar/status')]);
     if (!taskResponse.ok || !missionResponse.ok) throw new Error('Unable to load missions. Please sign in again.');
     personal.tasks = (await taskResponse.json()).tasks || [];
     personal.missions = (await missionResponse.json()).missions || [];
+    personal.calendarConnected = calendarResponse.ok && (await calendarResponse.json()).connected === true;
     if (personal.selectedId && !personal.missions.some(m => m.id === personal.selectedId)) personal.selectedId = null;
     $('taskError').textContent = '';
     drawPersonalDashboard();
@@ -35,6 +36,8 @@ function drawPersonalDashboard() {
   $('selectedMission').hidden = !m;
   if (!m) return;
   const s = missionStats(m);
+  const unscheduled = s.tasks.some(t => !t.calendarEventId && !/^make a plan for:/i.test(t.name));
+  $('calendarReschedulePanel').hidden = !personal.calendarConnected || !unscheduled;
   $('selectedMissionTitle').textContent = m.title || 'Untitled mission';
   $('selectedMissionMeta').textContent = `Mission ${m.id.slice(0, 8)} · ${m.state || 'saved'}`;
   $('sTotal').textContent = s.tasks.length;
@@ -62,6 +65,23 @@ $('backToMissions').onclick = () => {
   drawPersonalDashboard();
   $('missionColumns').scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
+$('scheduleMissionTasks').addEventListener('click', async () => {
+  const mission = personal.missions.find(item => item.id === personal.selectedId);
+  if (!mission) return;
+  const button = $('scheduleMissionTasks'), message = $('calendarScheduleMessage');
+  button.disabled = true;
+  message.textContent = 'Checking your calendar and adding the saved tasks…';
+  let timeZone = 'Asia/Kolkata';
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || timeZone; } catch {}
+  try {
+    const response = await fetch(`/api/missions/${encodeURIComponent(mission.id)}/calendar-schedule`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ timeZone }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not schedule these tasks.');
+    message.textContent = `Added ${data.created.length} task${data.created.length === 1 ? '' : 's'} to Google Calendar. Start dates and estimated durations are shown below.`;
+    await loadPersonalTasks();
+  } catch (err) { message.textContent = err.message; }
+  finally { button.disabled = false; }
+});
 $('deleteSelectedMission').addEventListener('click', async () => {
   const id = personal.selectedId;
   const mission = personal.missions.find(m => m.id === id);

@@ -50,7 +50,7 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
  if(!connections[userId])throw new Error('Connect Google Calendar before starting an auto-scheduled mission.');
  validateCalendarSchedulePreferences(preferences);
  const {startDate,workdayStart,workdayEnd,timeZone}=preferences;
- const items=(Array.isArray(tasks)?tasks:[]).filter(t=>typeof t?.name==='string'&&!/^make a plan for:/i.test(t.name.trim())).map(t=>({name:t.name.trim().slice(0,200),durationMinutes:Math.min(180,Math.max(30,Math.round((Number(t.durationMinutes)||60)/15)*15))})).filter(t=>t.name).slice(0,30);
+ const items=(Array.isArray(tasks)?tasks:[]).filter(t=>typeof t?.name==='string'&&!/^make a plan for:/i.test(t.name.trim())).map(t=>({id:t.id??t.externalId??t.name,name:t.name.trim().slice(0,200),durationMinutes:Math.min(180,Math.max(30,Math.round((Number(t.durationMinutes)||60)/15)*15))})).filter(t=>t.name).slice(0,30);
  if(!items.length)return {created:[],skipped:true,message:'No actionable agent tasks were available to schedule.'};
  const firstWorkday=localDateTimeToEpoch(startDate,workdayStart,timeZone),rangeEnd=localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone),token=await accessToken(userId);const busy=await calendarEvents(token,Math.min(Date.now(),firstWorkday),rangeEnd);
  const intervals=busy.filter(e=>e.status!=='cancelled').map(e=>eventBounds(e,timeZone)).filter(e=>Number.isFinite(e.start)&&Number.isFinite(e.end)&&e.end>e.start).sort((a,b)=>a.start-b.start);
