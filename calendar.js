@@ -78,11 +78,11 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
  if(!items.length)return {created:[],skipped:true,message:'No actionable agent tasks were available to schedule.'};
  const firstWorkday=localDateTimeToEpoch(startDate,workdayStart,timeZone),rangeEnd=localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone),token=await accessToken(userId),taskListId=await ensureTaskList(token);const busy=await calendarEvents(token,Math.min(Date.now(),firstWorkday),rangeEnd);
  const intervals=busy.filter(e=>e.status!=='cancelled').map(e=>eventBounds(e,timeZone)).filter(e=>Number.isFinite(e.start)&&Number.isFinite(e.end)&&e.end>e.start).sort((a,b)=>a.start-b.start);
- let cursor=Math.max(Date.now(),firstWorkday),created=[];const durationFor=(t)=>t.durationMinutes*60_000;
+ let cursor=Math.max(Date.now(),firstWorkday),created=[];const usedDates=new Set();const durationFor=(t)=>t.durationMinutes*60_000;
  for(const task of items){
   let placement=null;
   for(let offset=0;offset<60&&!placement;offset++){
-   const day=shiftDate(startDate,offset),weekday=new Date(`${day}T12:00:00Z`).getUTCDay();if(weekday===0||weekday===6)continue;
+   const day=shiftDate(startDate,offset),weekday=new Date(`${day}T12:00:00Z`).getUTCDay();if(weekday===0||weekday===6||usedDates.has(day))continue;
    const dayStart=localDateTimeToEpoch(day,workdayStart,timeZone),dayEnd=localDateTimeToEpoch(day,workdayEnd,timeZone);let candidate=Math.max(dayStart,cursor);
    if(candidate>=dayEnd)continue;
    for(const interval of intervals){if(interval.end<=candidate)continue;if(interval.start>=dayEnd)break;if(candidate+durationFor(task)<=interval.start)break;if(candidate<interval.end&&candidate+durationFor(task)>interval.start)candidate=interval.end;}
@@ -92,7 +92,7 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
   let googleTask;
   try{googleTask=await createGoogleTask(token,taskListId,task,missionTitle,placement,timeZone);}
   catch(error){throw new Error(`Could not create a checkable Google Task: ${error.message}`);}
-  created.push({id:null,link:null,summary:googleTask.title,start:new Date(placement.start).toISOString(),end:new Date(placement.end).toISOString(),timeZone,googleTaskId:googleTask.id,googleTaskListId:taskListId,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
+  created.push({id:null,link:null,summary:googleTask.title,start:new Date(placement.start).toISOString(),end:new Date(placement.end).toISOString(),timeZone,googleTaskId:googleTask.id,googleTaskListId:taskListId,agentTaskId:task.id});usedDates.add(dateInTimeZone(placement.start,timeZone));intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
  }
  return {created,skipped:false};
 }

@@ -7,7 +7,7 @@
   <div class="actions" style="margin:12px 0"><button type="button" class="btn primary" id="calendarConnect">Connect Google Calendar</button><button type="button" class="btn" id="calendarDisconnect" hidden>Disconnect</button></div>
   <div id="calendarAutoControls" hidden>
     <label class="check-row"><input type="checkbox" id="calendarAutoSchedule" checked> Automatically add this mission’s tasks to Google Calendar when the agent finishes</label>
-    <p class="sub" style="margin:6px 0 12px">Task titles and time estimates come from the agent’s plan for your objective. TaskPilot schedules them in your local time zone on weekdays between 9 AM and 5 PM, avoiding existing events. It starts today if there is room, otherwise at the next available slot.</p>
+    <p class="sub" style="margin:6px 0 12px">Task titles and time estimates come from the agent’s plan for your objective. TaskPilot schedules one task per weekday in your local time zone between 9 AM and 5 PM, avoiding existing events. It starts today if there is room, otherwise on the next available weekday.</p>
     <div id="calendarAutoMessage" role="status" style="margin:10px 0"></div>
   </div>
   <div id="calendarMessage" role="status" style="margin-top:10px"></div>
