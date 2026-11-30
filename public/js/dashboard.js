@@ -1,11 +1,20 @@
 const personal = { tasks: [], missions: [], busy: new Set(), selectedId: null, calendarConnected: false };
 function calendarTaskDetails(task) {
   if (!task.scheduledStart || !task.scheduledEnd) return `${task.mode === 'manual' ? 'Manual update' : 'Managed by integration'}${task.durationMinutes ? ` · ${task.durationMinutes} min estimate` : ''}`;
-  const start = new Date(task.scheduledStart).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const end = new Date(task.scheduledEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const zone = task.scheduledTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const start = new Date(task.scheduledStart).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', timeZone:zone });
+  const end = new Date(task.scheduledEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone:zone });
   const minutes = Number(task.durationMinutes) || Math.round((Date.parse(task.scheduledEnd) - Date.parse(task.scheduledStart)) / 60000);
   let link = '';
   try { const url = new URL(task.calendarEventLink); if (url.protocol === 'https:' && ['calendar.google.com', 'www.google.com'].includes(url.hostname)) link = `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Open event</a>`; } catch {}
+  if (!link && task.googleTaskId) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone:zone, year:'numeric', month:'2-digit', day:'2-digit' }).formatToParts(new Date(task.scheduledStart));
+      const part = type => parts.find(item => item.type === type)?.value;
+      const url = `https://calendar.google.com/calendar/u/0/r/day/${part('year')}/${part('month')}/${Number(part('day'))}`;
+      link = `<a href="${url}" target="_blank" rel="noopener noreferrer">Open in Calendar</a>`;
+    } catch {}
+  }
   return `Starts ${esc(start)} · estimated ${minutes} min to complete · ends ${esc(end)}${link ? ` · ${link}` : ''}`;
 }
 async function loadPersonalTasks() {
