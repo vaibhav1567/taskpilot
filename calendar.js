@@ -46,13 +46,39 @@ function eventBounds(event,timeZone){
 async function createGoogleEvent(token,event){
   const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(event)});const d=await r.json();if(!r.ok)throw new Error(d.error?.message||'Google Calendar rejected a scheduled task.');return {id:d.id,link:d.htmlLink,summary:d.summary,start:d.start?.dateTime,end:d.end?.dateTime};
 }
+async function googleTasksRequest(token,url,options={}){
+ const response=await fetch(url,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(options.headers||{})}});
+ const data=response.status===204?{}:await response.json();
+ if(!response.ok)throw new Error(data.error?.message||'Google Tasks could not be updated. Enable the Google Tasks API and reconnect your account.');
+ return data;
+}
+async function ensureTaskList(token){
+ const base='https://www.googleapis.com/tasks/v1';
+ const data=await googleTasksRequest(token,`${base}/users/@me/lists?maxResults=100`);
+ let list=(data.items||[]).find(item=>item.title==='TaskPilot');
+ if(!list)list=await googleTasksRequest(token,`${base}/users/@me/lists`,{method:'POST',body:JSON.stringify({title:'TaskPilot'})});
+ return list.id;
+}
+function dateInTimeZone(epoch,timeZone){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(epoch));
+ const get=type=>parts.find(part=>part.type===type)?.value;
+ return `${get('year')}-${get('month')}-${get('day')}`;
+}
+async function createGoogleTask(token,listId,task,missionTitle,placement,timeZone){
+ const notes=`Mission objective: ${missionTitle}\nEstimated focused time: ${task.durationMinutes} minutes\nScheduled time: ${new Date(placement.start).toISOString()} – ${new Date(placement.end).toISOString()} (${timeZone})`;
+ return googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`,{method:'POST',body:JSON.stringify({title:task.name,notes,due:`${dateInTimeZone(placement.start,timeZone)}T00:00:00.000Z`})});
+}
+async function deleteGoogleTask(token,listId,taskId){
+ if(!taskId)return;
+ await googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,{method:'DELETE'});
+}
 export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitle){
  if(!connections[userId])throw new Error('Connect Google Calendar before starting an auto-scheduled mission.');
  validateCalendarSchedulePreferences(preferences);
  const {startDate,workdayStart,workdayEnd,timeZone}=preferences;
  const items=(Array.isArray(tasks)?tasks:[]).filter(t=>typeof t?.name==='string'&&!/^make a plan for:/i.test(t.name.trim())).map(t=>({id:t.id??t.externalId??t.name,name:t.name.trim().slice(0,200),durationMinutes:Math.min(180,Math.max(30,Math.round((Number(t.durationMinutes)||60)/15)*15))})).filter(t=>t.name).slice(0,30);
  if(!items.length)return {created:[],skipped:true,message:'No actionable agent tasks were available to schedule.'};
- const firstWorkday=localDateTimeToEpoch(startDate,workdayStart,timeZone),rangeEnd=localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone),token=await accessToken(userId);const busy=await calendarEvents(token,Math.min(Date.now(),firstWorkday),rangeEnd);
+ const firstWorkday=localDateTimeToEpoch(startDate,workdayStart,timeZone),rangeEnd=localDateTimeToEpoch(shiftDate(startDate,60),workdayEnd,timeZone),token=await accessToken(userId),taskListId=await ensureTaskList(token);const busy=await calendarEvents(token,Math.min(Date.now(),firstWorkday),rangeEnd);
  const intervals=busy.filter(e=>e.status!=='cancelled').map(e=>eventBounds(e,timeZone)).filter(e=>Number.isFinite(e.start)&&Number.isFinite(e.end)&&e.end>e.start).sort((a,b)=>a.start-b.start);
  let cursor=Math.max(Date.now(),firstWorkday),created=[];const durationFor=(t)=>t.durationMinutes*60_000;
  for(const task of items){
@@ -65,13 +91,21 @@ export async function scheduleCalendarTasks(userId,tasks,preferences,missionTitl
    if(candidate+durationFor(task)<=dayEnd&&candidate>=Date.now()&&candidate<rangeEnd)placement={start:candidate,end:candidate+durationFor(task)};
   }
   if(!placement)throw new Error(`Could not find a free working-hour slot within 60 days for “${task.name}”.`);
-  let event;try{event=await createGoogleEvent(token,{summary:task.name,description:`Mission objective: ${missionTitle}\nTask: ${task.name}\nEstimated focused time: ${task.durationMinutes} minutes`,start:{dateTime:new Date(placement.start).toISOString(),timeZone},end:{dateTime:new Date(placement.end).toISOString(),timeZone}});}catch(error){throw new Error(`Added ${created.length} task${created.length===1?'':'s'} before Google Calendar failed: ${error.message}`);}
-  created.push({...event,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
+  let googleTask;
+  try{googleTask=await createGoogleTask(token,taskListId,task,missionTitle,placement,timeZone);}
+  catch(error){throw new Error(`Could not create a checkable Google Task: ${error.message}`);}
+  let event;try{event=await createGoogleEvent(token,{summary:task.name,description:`Mission objective: ${missionTitle}\nTask: ${task.name}\nEstimated focused time: ${task.durationMinutes} minutes`,start:{dateTime:new Date(placement.start).toISOString(),timeZone},end:{dateTime:new Date(placement.end).toISOString(),timeZone}});}catch(error){try{await deleteGoogleTask(token,taskListId,googleTask.id);}catch(cleanupError){console.error('Google Task cleanup:',cleanupError.message);}throw new Error(`Added ${created.length} task${created.length===1?'':'s'} before Google Calendar failed: ${error.message}`);}
+  created.push({...event,googleTaskId:googleTask.id,googleTaskListId:taskListId,agentTaskId:task.id});intervals.push(placement);intervals.sort((a,b)=>a.start-b.start);cursor=placement.end;
  }
  return {created,skipped:false};
 }
 export function calendarConnected(userId){return !!connections[userId];}
 export async function syncCalendarTaskCompletion(userId,task,completed){
+ if(task?.googleTaskId&&task?.googleTaskListId){
+  const token=await accessToken(userId),body=completed?{status:'completed',completed:new Date().toISOString()}:{status:'needsAction',completed:null};
+  const result=await googleTasksRequest(token,`https://www.googleapis.com/tasks/v1/lists/${encodeURIComponent(task.googleTaskListId)}/tasks/${encodeURIComponent(task.googleTaskId)}`,{method:'PATCH',body:JSON.stringify(body)});
+  return {id:result.id,title:result.title,status:result.status};
+ }
  if(!task?.calendarEventId) return null;
  const token=await accessToken(userId),summary=`${completed?'✅ ':''}${task.name}`;
  const response=await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(task.calendarEventId)}`,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({summary})});
@@ -101,7 +135,7 @@ export function mountCalendar(app) {
   try { key(); } catch(e) { return res.status(503).json({error:e.message}); }
   const state=crypto.randomBytes(24).toString('hex'); const verifier=crypto.randomBytes(32).toString('base64url'); const challenge=crypto.createHash('sha256').update(verifier).digest('base64url'); pending.set(state,{userId:req.user.id,verifier,until:Date.now()+10*60_000});
   const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  for(const [k,v] of Object.entries({client_id:clientId(),redirect_uri:redirectUri(),response_type:'code',scope:'https://www.googleapis.com/auth/calendar.events',access_type:'offline',prompt:'consent',state,code_challenge:challenge,code_challenge_method:'S256'})) u.searchParams.set(k,v);
+  for(const [k,v] of Object.entries({client_id:clientId(),redirect_uri:redirectUri(),response_type:'code',scope:'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks',access_type:'offline',prompt:'consent',state,code_challenge:challenge,code_challenge_method:'S256'})) u.searchParams.set(k,v);
   res.json({url:u.toString()});
  });
  app.post('/api/calendar/disconnect',requireAuth,async(req,res)=>{ delete connections[req.user.id]; await save(); res.json({ok:true}); });

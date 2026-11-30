@@ -116,6 +116,8 @@ export async function updateAgentTaskCalendarSchedule(userId, runId, externalId,
   task.scheduledEnd = event.end;
   task.calendarEventId = event.id;
   task.calendarEventLink = event.link;
+  task.googleTaskId = event.googleTaskId;
+  task.googleTaskListId = event.googleTaskListId;
   task.updatedAt = new Date().toISOString();
   await persist();
   return true;
