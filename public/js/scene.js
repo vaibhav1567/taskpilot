@@ -34,13 +34,14 @@ const Scene3D = (() => {
   function reset(){ nodes.forEach(o => group.remove(o.mesh, o.line)); nodes.clear(); n = 0; }
 
   const clock = new THREE.Clock();
+  let lastWidth = 0, lastHeight = 0;
   (function loop(){
     requestAnimationFrame(loop);
     const dt = clock.getDelta(), t = clock.elapsedTime, run = S.status === 'running';
-    const W = innerWidth, H = innerHeight; renderer.setSize(W, H, false); cam.aspect = W / H;
-    const st = document.querySelector('.view.on .stage');
-    const r = st ? st.getBoundingClientRect() : { left:W * .55, width:W * .4, top:H * .4, height:0 };
-    cam.setViewOffset(W, H, W / 2 - (r.left + r.width / 2), H / 2 - (r.top + r.height / 2), W, H);
+    const W = $('scene').clientWidth, H = $('scene').clientHeight;
+    if (!W || !H) return;
+    if (W !== lastWidth || H !== lastHeight) { renderer.setSize(W, H, false); lastWidth = W; lastHeight = H; }
+    cam.aspect = W / H;
     cam.updateProjectionMatrix();
     group.rotation.y += dt * (run ? .45 : .15);
     group.rotation.x += ((my * .5) - group.rotation.x) * .04; group.position.x += (mx * .6 - group.position.x) * .04;

@@ -15,8 +15,7 @@
   if(data.state==='scheduling'){autoMessage.textContent='Agent finished. Finding free calendar slots…';return;}
   if(data.error){autoMessage.textContent=`Calendar scheduling failed: ${data.error}`;return;}
   if(data.skipped){autoMessage.textContent=data.message||'No tasks needed scheduling.';return;}
-  autoMessage.append(document.createTextNode(`Added ${data.created.length} task${data.created.length===1?'':'s'} to Google Calendar. `));
-  data.created.forEach((event,index)=>{if(index)autoMessage.append(document.createTextNode(' · '));if(event.link){const a=document.createElement('a');a.href=event.link;a.target='_blank';a.rel='noopener noreferrer';a.textContent=event.summary;autoMessage.append(a);}else autoMessage.append(document.createTextNode(event.summary));if(event.start&&event.end){const fmt=value=>new Intl.DateTimeFormat(undefined,{timeZone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(value));autoMessage.append(document.createTextNode(` (${fmt(event.start)}–${fmt(event.end)})`));}});
+  autoMessage.textContent=`Scheduled ${data.created.length} task${data.created.length===1?'':'s'}. See Dashboard for task details and progress.`;
  };
  show();
 })();

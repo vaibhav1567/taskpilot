@@ -5,10 +5,10 @@ import { promisify } from 'node:util';
 
 const scrypt = promisify(crypto.scrypt);
 const dataPath = path.join(process.cwd(), 'data', 'users.json');
-const sessions = new Map();
 const attempts = new Map();
-const SESSION_MS = 12 * 60 * 60 * 1000;
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const COOKIE = 'tp_session';
+const localSessionSecret = crypto.randomBytes(32).toString('hex');
 let users = [];
 
 export async function initAuth() {
@@ -40,22 +40,41 @@ function getCookies(req) {
   }
   return cookies;
 }
-function tokenHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
+function sessionSigningKey() {
+  const secret = process.env.SESSION_SECRET || process.env.CALENDAR_ENCRYPTION_KEY || localSessionSecret;
+  return crypto.createHash('sha256').update(`TaskPilot session signing\0${secret}`).digest();
+}
+function signedSession(user) {
+  const payload = Buffer.from(JSON.stringify({ userId: user.id, sessionVersion: user.sessionVersion || 0, expires: Date.now() + SESSION_MS, nonce: crypto.randomBytes(12).toString('hex') })).toString('base64url');
+  const signature = crypto.createHmac('sha256', sessionSigningKey()).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+function readSession(token) {
+  if (typeof token !== 'string' || token.length > 2048) return null;
+  const [payload, signature, extra] = token.split('.');
+  if (!payload || !signature || extra) return null;
+  const expected = crypto.createHmac('sha256', sessionSigningKey()).update(payload).digest();
+  let supplied;
+  try { supplied = Buffer.from(signature, 'base64url'); } catch { return null; }
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
+  try {
+    const session = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    if (typeof session.userId !== 'string' || !Number.isFinite(session.expires) || session.expires < Date.now()) return null;
+    return session;
+  } catch { return null; }
+}
 // Google OAuth returns to this app through a top-level cross-site GET. Lax
 // sends the session cookie on that navigation; Strict drops it and makes the
 // callback look like an expired authorization.
 function cookieOptions(req) { return `HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MS / 1000}${req.secure ? '; Secure' : ''}`; }
 function setSession(req, res, user) {
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(tokenHash(token), { userId: user.id, expires: Date.now() + SESSION_MS });
-  res.setHeader('Set-Cookie', `${COOKIE}=${token}; ${cookieOptions(req)}`);
+  res.setHeader('Set-Cookie', `${COOKIE}=${signedSession(user)}; ${cookieOptions(req)}`);
 }
 export function currentUser(req) {
-  const token = getCookies(req)[COOKIE]; if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const key = tokenHash(token), session = sessions.get(key);
+  const session = readSession(getCookies(req)[COOKIE]);
   if (!session) return null;
-  if (session.expires < Date.now()) { sessions.delete(key); return null; }
-  return users.find(user => user.id === session.userId) || null;
+  const user = users.find(user => user.id === session.userId) || null;
+  return user && (user.sessionVersion || 0) === (session.sessionVersion || 0) ? user : null;
 }
 export function requireAuth(req, res, next) {
   const user = currentUser(req);
@@ -110,15 +129,20 @@ export function mountAuth(app) {
       res.json({ user: { id: user.id, email: user.email } });
     } catch (err) { console.error(err); res.status(500).json({ error: 'Unable to log in.' }); }
   });
-  app.post('/api/auth/logout', (req, res) => {
-    const token = getCookies(req)[COOKIE];
-    if (token) sessions.delete(tokenHash(token));
+  app.post('/api/auth/logout', async (req, res) => {
+    const session = readSession(getCookies(req)[COOKIE]);
+    const user = session && users.find(item => item.id === session.userId);
+    if (user) {
+      const previous = user.sessionVersion || 0;
+      user.sessionVersion = previous + 1;
+      try { await saveUsers(); }
+      catch (err) { user.sessionVersion = previous; console.error(err); return res.status(500).json({ error: 'Unable to log out securely.' }); }
+    }
     res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${req.secure ? '; Secure' : ''}`);
     res.json({ ok: true });
   });
   setInterval(() => {
     const now = Date.now();
-    for (const [key, session] of sessions) if (session.expires < now) sessions.delete(key);
     for (const [key, entry] of attempts) if (entry.until < now) attempts.delete(key);
   }, 600_000).unref();
 }
