@@ -10,10 +10,25 @@ const S = { runId:null, es:null, objective:'', model:'', max:5, tasks:[], curren
 function show(v){
   document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === v));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  closeMobileMenu();
   if (v === 'history') drawHistory();
   if (v === 'dash' && typeof loadPersonalTasks === 'function') loadPersonalTasks();
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
+const menuToggle = document.getElementById('menuToggle');
+const primaryNav = document.getElementById('primaryNav');
+function closeMobileMenu(){
+  primaryNav?.classList.remove('is-open');
+  menuToggle?.setAttribute('aria-expanded', 'false');
+  menuToggle?.setAttribute('aria-label', 'Open navigation menu');
+}
+menuToggle?.addEventListener('click', () => {
+  const open = menuToggle.getAttribute('aria-expanded') !== 'true';
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+  primaryNav?.classList.toggle('is-open', open);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMobileMenu(); });
+document.querySelectorAll('#primaryNav button').forEach(b => b.onclick = () => show(b.dataset.view));
 // Suggestion click handlers are managed by suggestions.js after the views load.
 
 document.addEventListener('mousemove', (e) => {

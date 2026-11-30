@@ -38,6 +38,22 @@ textarea:focus,select:focus,input:focus{border-color:#7392ef}
 nav button:focus-visible,button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #7392ef;outline-offset:2px}
 @media(max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:14px}nav{display:flex;flex-wrap:wrap}nav button{width:auto}main{padding:22px 16px}}
 
+/* Compact mobile navigation: tabs open from the hamburger beside the logo. */
+.aside-top{display:flex;align-items:center;justify-content:space-between;min-width:0}
+.menu-toggle{display:none}
+@media(max-width:900px){
+  aside{display:block;padding:14px 18px}
+  .aside-top{width:100%;min-height:48px}
+  .aside-top .logo{margin:0;font-size:25px}
+  .menu-toggle{width:48px;height:48px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid #39414b;border-radius:11px;background:#080a0d;color:#d6d9de;cursor:pointer}
+  .menu-toggle span{display:block;width:22px;height:2px;border-radius:2px;background:currentColor}
+  .menu-toggle:hover{background:#171a1f}
+  nav#primaryNav{display:none;width:100%;margin-top:12px;gap:5px}
+  nav#primaryNav.is-open{display:grid}
+  nav#primaryNav button{width:100%;text-align:left}
+  .account-box{margin-top:12px}
+}
+
 /* Rotating mission suggestions */
 .suggestions-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:#52627a;font-size:12px}
 .suggestions-header small{font-size:11px;color:#8995a8}
