@@ -15,7 +15,17 @@
     'Plan a team workshop', 'Prepare a research report',
     'Set up a personal knowledge base', 'Develop a mobile app prototype',
     'Plan a home renovation', 'Create a customer onboarding process',
-    'Organize an online webinar', 'Build a study flashcard app'
+    'Organize an online webinar', 'Build a study flashcard app',
+    'Learn to skate with a beginner daily practice plan',
+    'Learn to draw with short daily sketch exercises',
+    'Learn to swim with a beginner practice plan',
+    'Learn guitar with a daily practice plan',
+    'Learn piano with a daily practice plan',
+    'Practice cricket skills with a daily training plan',
+    'Practice football skills with a daily training plan',
+    'Learn how to cook an egg, step by step',
+    'Build a simple daily stretching routine',
+    'Start a daily reading habit'
   ];
   const container = document.getElementById('missionSuggestions');
   const refresh = document.getElementById('refreshSuggestions');
