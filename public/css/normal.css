@@ -39,17 +39,19 @@ nav button:focus-visible,button:focus-visible,textarea:focus-visible,select:focu
 @media(max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:14px}nav{display:flex;flex-wrap:wrap}nav button{width:auto}main{padding:22px 16px}}
 
 /* Compact mobile navigation: tabs open from the hamburger beside the logo. */
-.aside-top{display:flex;align-items:center;justify-content:space-between;min-width:0}
-.menu-toggle{width:42px;height:42px;padding:0;display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid #39414b;border-radius:11px;background:#080a0d;color:#d6d9de;cursor:pointer}
+.aside-top{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-width:0;margin-bottom:18px}
+.aside-top .logo{margin:0}
+.menu-toggle{width:42px;height:42px;padding:0;display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid #d7e0ec;border-radius:11px;background:#fff;color:#69778d;cursor:pointer}
 .menu-toggle span{display:block;width:22px;height:2px;border-radius:2px;background:currentColor}
-.menu-toggle:hover{background:#171a1f}
+.menu-toggle:hover{background:#f1f5fc;color:#3155c7;border-color:#c8d5ec}
+.menu-toggle[aria-expanded="true"]{background:#eaf0ff;color:#3155c7;border-color:#dce6ff}
 nav#primaryNav{display:none;width:100%;margin-top:12px;gap:5px}
 nav#primaryNav.is-open{display:grid}
 nav#primaryNav button{width:100%;text-align:left}
 @media(max-width:900px){
   aside{display:block;padding:14px 18px}
-  .aside-top{width:100%;min-height:48px}
-  .aside-top .logo{margin:0;font-size:25px}
+  .aside-top{width:100%;min-height:48px;margin-bottom:12px}
+  .aside-top .logo{font-size:25px}
   .menu-toggle{width:48px;height:48px}
   .account-box{margin-top:12px}
 }
